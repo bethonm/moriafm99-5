@@ -925,3 +925,34 @@ body[data-legenda="grande"] .slide-text-only span { font-size:11px; line-height:
 .participe-item span { display: block; color: var(--muted); font-size: 13px; }
 .participe p { margin: 4px 0 10px; text-align: center; font-size: 12px; color: var(--muted); }
 .participe .btn { width: 100%; min-height: 44px; }
+
+/* Programação da semana. */
+.menus { display: flex; gap: 6px; flex: 0 0 auto; }
+.menus .participe-abrir { flex: 1; }
+.grade[open] { display: flex; flex-direction: column; height: 92dvh; overflow: hidden; }
+.grade-dias { display: flex; gap: 4px; margin-bottom: 8px; }
+.grade-dias button { flex: 1; min-width: 0; min-height: 40px; padding: 0; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg1); color: var(--text); font-weight: 700; }
+.grade-dias button[aria-pressed="true"] { background: var(--gold); color: var(--bg1); }
+.grade-lista { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 8px; }
+.grade-item { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.grade-item span, .grade-item strong { display: block; }
+.grade-item span { font-size: 13px; color: var(--muted); }
+.grade-item.no-ar { border: 2px solid var(--gold); border-radius: 12px; }
+.grade > h2, .grade > .btn, .grade-dias { flex-shrink: 0; }
+
+/* Faixa fixa "No ar agora". */
+.no-ar-faixa { display: block; flex: 0 0 auto; width: 100%; margin-top: 4px; padding: 3px 10px;
+  border: 1px solid var(--gold); border-radius: 12px; background: var(--bg1); color: var(--text);
+  text-align: center; line-height: 1.25; cursor: pointer; }
+.no-ar-faixa[hidden] { display: none; }
+.no-ar-faixa span, .no-ar-faixa strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.no-ar-faixa span { font-size: 11px; color: var(--muted); }
+.no-ar-faixa strong { font-size: 15px; color: var(--gold); }
+/* Telas estreitas: nada cortado. */
+.controls-row > * { min-width: 0; }
+@media (max-width: 420px) {
+  .slides-dots button { min-width: 20px; width: 20px; }
+  .volume-row input { min-width: 0; width: 100%; }
+  .sleep-row select { max-width: 134px; }
+}

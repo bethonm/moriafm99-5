@@ -156,7 +156,7 @@
 //   caminho (entradas fora deste escopo) e cache de prefixo
 //   desconhecido nunca são tocados. Cache vazio é mantido: não
 //   guarda dado nenhum.
-const CACHE = "moria-fm-v62";
+const CACHE = "moria-fm-v66";
 const CACHE_PREFIX = "moria-fm-";
 const PREFIXOS_CONHECIDOS = ["moria-fm-", "ipueira-fm-"];
 // Sem config.js de propósito (ver acima).
@@ -173,7 +173,11 @@ const ESSENCIAIS = [".", "index.html", "style.css", "app.js",
   "icons/icon-192.png", "icons/icon-512.png",
   "icons/maskable-512.png", "icons/favicon-64.png"];
 const OPCIONAIS = ["og.png", "icons/apple-touch-icon.png",
-  "logo/logo.png"];
+  "logo/logo.png",
+  "programacao/domingo.txt", "programacao/segunda.txt",
+  "programacao/terca.txt", "programacao/quarta.txt",
+  "programacao/quinta.txt", "programacao/sexta.txt",
+  "programacao/sabado.txt"];
 
 function escopoPath() {
   return self.registration && self.registration.scope
@@ -193,7 +197,7 @@ function relDoEscopo(url) {
 // origem (musicaAtualUrl), JSON e afins nunca são cacheados.
 // .svg fora de propósito (ver cabeçalho).
 function ehArquivoDoApp(rel) {
-  return /^(?:index\.html|style\.css|app\.js|config\.js|manifest\.webmanifest|og\.png|(?:logo|icons|slides)\/.+\.(?:png|jpe?g|webp|gif|avif|ico)|)$/.test(rel);
+  return /^(?:index\.html|style\.css|app\.js|config\.js|manifest\.webmanifest|og\.png|programacao\/[a-z]+\.txt|(?:logo|icons|slides)\/.+\.(?:png|jpe?g|webp|gif|avif|ico)|)$/.test(rel);
 }
 
 function tipoConteudo(res) {
@@ -220,6 +224,7 @@ function tipoEsperadoOk(rel, res) {
     return ct === "application/manifest+json" || ct === "application/json" ||
       ct === "text/json" || ct === "application/x-web-app-manifest+json";
   }
+  if (rel.startsWith("programacao/")) return ct === "text/plain";
   // logo/icons/slides/og: imagem de verdade, nunca SVG.
   return ct.startsWith("image/") && ct !== "image/svg+xml";
 }
@@ -1350,9 +1355,9 @@ function configValido(texto) {
 // crypto.subtle, recusa (fail-closed): SW só roda em contexto
 // seguro, onde subtle existe.
 const HASH_APP_JS =
-  "6e10fc4cf1d4c66e105d82225120bd242cd46bb2d7875cae4b6bea848cc2e8b1";
+  "42a9bd22c413ba31b7fe109ae9019050c040ec2112dec6254a9d524fa8895b48";
 const HASH_STYLE_CSS =
-  "4201c8d3049ef1856b16de21a03f9f7532dd852d6d72f9bfea004d61c5879a9f";
+  "f089965303bd5c9a5cdc108c1aa2221bd2bcaa43ef8d2d7442ed2302bdbb7f7d";
 async function resumoHex(buf, deadline) {
   const cripto = typeof crypto !== "undefined" ? crypto : null;
   if (cripto && cripto.subtle && cripto.subtle.digest) {

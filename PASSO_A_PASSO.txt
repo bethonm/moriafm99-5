@@ -181,3 +181,15 @@ o navegador bloquear som sem toque (regra do Chrome/Safari,
 nenhum site fura), aparece o aviso grande Toque para ouvir em faixa no rodapé,
 sem cobrir a tela (o × fecha sem tocar): um toque e toca. Trocar a logo (PNG) pelo editor gera os
 ícones do app instalado e a imagem de compartilhamento.
+
+
+PROGRAMAÇÃO DA RÁDIO (LEIA ANTES DE PUBLICAR)
+---------------------------------------------
+Envie ao GitHub também a pasta programacao/ com os 7 arquivos:
+domingo.txt, segunda.txt, terca.txt, quarta.txt, quinta.txt,
+sexta.txt e sabado.txt. Vale mesmo para os dias ainda vazios.
+(Esta é uma exceção à orientação de não arrastar pastas.)
+Cada programa ocupa uma linha:
+  08:00-09:00 | Nome do programa | Nome do locutor
+Linhas com # são ignoradas. Salve em UTF-8. Programa que passa
+da meia-noite: divida entre os dois dias.

@@ -986,6 +986,11 @@ function contraste(a, b) {
 // {nome}, {slogan}, {minutos}, {segundos}, {link} e {imagem}
 // são trocados na hora de mostrar.
 const TEXTOS_PADRAO = {
+  botaoProgramacao: "Programação",
+  aSeguir: "A seguir",
+  programacaoVazia: "Sem programas cadastrados para este dia.",
+  programacaoErro: "Não foi possível carregar. Abra o app pelo endereço publicado na internet e confira a internet.",
+  noArAgora: "No ar agora",
   participeBotao: "Participe",
   participeTitulo: "Participe",
   participeFechar: "Fechar",
@@ -2486,6 +2491,151 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
   }
   render();
   schedule();
+})();
+
+// ---------- Programa no ar ----------
+(function programacao() {
+  const DIAS = { Sun: "domingo", Mon: "segunda", Tue: "terca", Wed: "quarta",
+                 Thu: "quinta", Fri: "sexta", Sat: "sabado" };
+  const grade = {}; // dia -> { lidaEm, programas }
+
+  function agoraNaRadio() { // horário de Pernambuco, onde quer que o ouvinte esteja
+    const p = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Recife",
+      weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+    return { dia: DIAS[p.weekday], minuto: Number(p.hour) * 60 + Number(p.minute) };
+  }
+
+  function lerGrade(texto) {
+    const linha = /^\s*(\d{1,2})[:h](\d{2})\s*(?:-|–|às|as|a)\s*(\d{1,2})[:h](\d{2})\s*\|([^|]+)(?:\|(.*))?$/;
+    return texto.split(/\r?\n/).map((l) => l.match(linha)).filter(Boolean).map((m) => {
+      const inicio = Number(m[1]) * 60 + Number(m[2]);
+      let fim = Number(m[3]) * 60 + Number(m[4]);
+      if (fim <= inicio) fim = 24 * 60; // termina à meia-noite
+      return { inicio, fim, nome: cfgText(m[5], 80), locutor: cfgText(m[6] || "", 80),
+               horario: m[1].padStart(2, "0") + ":" + m[2] + " às " + m[3].padStart(2, "0") + ":" + m[4] };
+    });
+  }
+
+  async function carregarGrade(dia) {
+    const salva = grade[dia];
+    if (salva && Date.now() - salva.lidaEm < 5 * 60000) return salva.programas;
+    try {
+      const r = await fetch("programacao/" + dia + ".txt", { cache: "no-cache" });
+      if (!r.ok) throw new Error(String(r.status));
+      const bytes = await r.arrayBuffer();
+      let texto;
+      try { texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+      catch (_) { texto = new TextDecoder("windows-1252").decode(bytes); }
+      grade[dia] = { lidaEm: Date.now(), programas: lerGrade(texto) };
+    } catch (_) {
+      if (!salva) return [];
+    }
+    return grade[dia].programas;
+  }
+
+  const faixa = document.createElement("button");
+  faixa.type = "button";
+  faixa.className = "no-ar-faixa";
+  faixa.hidden = true;
+  const faixaInfo = document.createElement("span");
+  const faixaNome = document.createElement("strong");
+  faixa.append(faixaInfo, faixaNome);
+  const caixaSlides = $("slidesBox");
+  caixaSlides.parentNode.insertBefore(faixa, caixaSlides);
+
+  async function atualizarNoAr() {
+    const { dia, minuto } = agoraNaRadio();
+    const programas = await carregarGrade(dia);
+    // Se dois se sobrepõem, vale o que começou por último.
+    const atual = programas.filter((p) => minuto >= p.inicio && minuto < p.fim)
+      .sort((x, y) => y.inicio - x.inicio)[0];
+    const prox = programas.filter((p) => p.inicio > minuto)
+      .sort((x, y) => x.inicio - y.inicio)[0];
+    const p = atual || prox;
+    faixa.hidden = !p;
+    if (!p) return;
+    let info = textoTela(atual ? "noArAgora" : "aSeguir") + " • " + p.horario;
+    if (p.locutor && !/^autom[aá]tico$/i.test(p.locutor)) info += " • " + p.locutor;
+    faixaInfo.textContent = info;
+    faixaNome.textContent = p.nome;
+  }
+
+  // ---------- Grade completa (botão "Programação") ----------
+  (function menuProgramacao() {
+    const acoes = document.querySelector(".actions");
+    const dlg = document.createElement("dialog");
+    if (!acoes || typeof dlg.showModal !== "function") return;
+    const criar = (tag, classe, texto) => {
+      const el = document.createElement(tag);
+      el.className = classe;
+      if (texto) el.textContent = texto;
+      return el;
+    };
+    const titulo = textoTela("botaoProgramacao");
+    dlg.className = "participe grade";
+    dlg.setAttribute("aria-label", titulo);
+    dlg.appendChild(criar("h2", "", titulo));
+    const abas = criar("div", "grade-dias");
+    const lista = criar("div", "grade-lista");
+    const chaves = Object.values(DIAS);
+    const nomes = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    let escolhido = "";
+    async function mostrar(dia) {
+      escolhido = dia;
+      Array.from(abas.children).forEach((b, i) =>
+        b.setAttribute("aria-pressed", String(chaves[i] === dia)));
+      const programas = await carregarGrade(dia);
+      if (escolhido !== dia) return; // outro dia foi tocado enquanto carregava
+      lista.replaceChildren();
+      if (!programas.length) {
+        lista.appendChild(criar("p", "", textoTela(grade[dia] ? "programacaoVazia" : "programacaoErro")));
+        return;
+      }
+      const agora = agoraNaRadio();
+      programas.slice().sort((x, y) => x.inicio - y.inicio).forEach((p) => {
+        const noAr = dia === agora.dia && agora.minuto >= p.inicio && agora.minuto < p.fim;
+        const item = criar("div", "grade-item" + (noAr ? " no-ar" : ""));
+        item.appendChild(criar("span", "", p.horario + (noAr ? " • " + textoTela("noArAgora") : "")));
+        item.appendChild(criar("strong", "", p.nome));
+        if (p.locutor && !/^autom[aá]tico$/i.test(p.locutor)) item.appendChild(criar("span", "", p.locutor));
+        lista.appendChild(item);
+      });
+      const atual = lista.querySelector(".no-ar");
+      if (atual) atual.scrollIntoView({ block: "center" });
+    }
+    chaves.forEach((dia, i) => {
+      const b = criar("button", "", nomes[i]);
+      b.type = "button";
+      b.addEventListener("click", () => mostrar(dia));
+      abas.appendChild(b);
+    });
+    dlg.appendChild(abas);
+    dlg.appendChild(lista);
+    const fechar = criar("button", "btn", textoTela("participeFechar"));
+    fechar.type = "button";
+    fechar.addEventListener("click", () => dlg.close());
+    dlg.appendChild(fechar);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    const abrir = criar("button", "btn participe-abrir", titulo);
+    abrir.type = "button";
+    const abrirGrade = () => { dlg.showModal(); mostrar(agoraNaRadio().dia); };
+    abrir.addEventListener("click", abrirGrade);
+    faixa.addEventListener("click", abrirGrade);
+    const linha = criar("div", "menus");
+    const participe = document.querySelector(".participe-abrir");
+    acoes.parentNode.insertBefore(linha, acoes);
+    if (participe) linha.appendChild(participe);
+    linha.appendChild(abrir);
+    document.body.appendChild(dlg);
+  })();
+
+  atualizarNoAr();
+  setInterval(atualizarNoAr, 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) atualizarNoAr();
+  });
 })();
 
 // Estado inicial: só o play visível.

@@ -195,13 +195,6 @@ window.RADIO_CONFIG = {
       segundos: 6
     },
     {
-      imagem: "slides/exemplo-programacao.png",
-      titulo: "",
-      texto: "",
-      link: "",
-      segundos: 6
-    },
-    {
       imagem: "slides/cidade.png",
       titulo: "Escada-PE",
       texto: "",

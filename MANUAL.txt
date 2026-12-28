@@ -895,3 +895,15 @@ CORREÇÕES v2.48 (reauditoria)
   com "_" e underscore no trecho codificado.
 - Pendentes do dono: conteúdo real/redes e endereço público
   p/ og absoluto.
+
+
+PROGRAMAÇÃO DA RÁDIO (LEIA ANTES DE PUBLICAR)
+---------------------------------------------
+Envie ao GitHub também a pasta programacao/ com os 7 arquivos:
+domingo.txt, segunda.txt, terca.txt, quarta.txt, quinta.txt,
+sexta.txt e sabado.txt. Vale mesmo para os dias ainda vazios.
+(Esta é uma exceção à orientação de não arrastar pastas.)
+Cada programa ocupa uma linha:
+  08:00-09:00 | Nome do programa | Nome do locutor
+Linhas com # são ignoradas. Salve em UTF-8. Programa que passa
+da meia-noite: divida entre os dois dias.
