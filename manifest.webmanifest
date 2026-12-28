@@ -1,0 +1,32 @@
+{
+  "background_color": "#0b1026",
+  "description": "Ouça a Moriá FM 99,5 ao vivo. Jesus em primeiro lugar.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icons/maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "pt-BR",
+  "name": "Moriá FM 99,5",
+  "orientation": "portrait",
+  "scope": ".",
+  "short_name": "Moriá FM",
+  "start_url": ".",
+  "theme_color": "#0b1026"
+}
