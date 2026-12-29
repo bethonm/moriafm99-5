@@ -459,10 +459,30 @@ function validHttpsUrl(value) {
     return "";
   }
 }
-// Link de slide: https:// ou tel: (só dígitos, "+" opcional).
+// Link de slide: https:// ou tel: brasileiro de verdade.
+// Aceita tel:+55DDDnumero ou tel:DDDnumero: DDD válido,
+// celular com 9 dígitos começando em 9, fixo com 8 dígitos
+// começando em 2-5. Igual ao editor (telefone_br_valido).
+const DDDS_BR = new Set(("11 12 13 14 15 16 17 18 19 21 22 24 27 28 " +
+  "31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 " +
+  "61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 " +
+  "86 87 88 89 91 92 93 94 95 96 97 98 99").split(" "));
+function telefoneBrValido(value) {
+  const m = /^tel:(\+55)?(\d{2})(\d{8,9})$/.exec(
+    typeof value === "string" ? value.trim() : "");
+  if (!m || !DDDS_BR.has(m[2])) return "";
+  const numero = m[3];
+  const ok = numero.length === 9 ? numero[0] === "9"
+    : numero[0] >= "2" && numero[0] <= "5";
+  return ok ? "tel:+55" + m[2] + numero : "";
+}
+function formatarTelefoneBr(link) {
+  const m = /^tel:\+55(\d{2})(\d{4,5})(\d{4})$/.exec(link || "");
+  return m ? "(" + m[1] + ") " + m[2] + "-" + m[3] : "";
+}
 function validSlideLink(value) {
   const v = typeof value === "string" ? value.trim() : "";
-  if (/^tel:\+?\d{8,15}$/.test(v)) return v;
+  if (v.startsWith("tel:")) return telefoneBrValido(v);
   return validHttpsUrl(v);
 }
 // Teto por campo: nome/slogan 120, título de slide 120, texto de
@@ -983,11 +1003,16 @@ function contraste(a, b) {
 // ---------- Textos e tamanhos da tela (editor/config) ----------
 // Texto plantado/inválido (não-texto, vazio, gigante, controle)
 // volta ao padrão; tudo entra por textContent, nunca como HTML.
-// {nome}, {slogan}, {minutos}, {segundos}, {link} e {imagem}
-// são trocados na hora de mostrar.
+// {nome}, {slogan}, {minutos}, {segundos}, {link}, {imagem} e
+// {numero} (slide de telefone) são trocados na hora de mostrar.
+// slideLigue é o ÚNICO texto com padrão vazio: vazio = nenhuma
+// legenda automática em slide tel: (legenda só título/texto do
+// dono); preenchido, entra só em slide tel: com Texto vazio.
 const TEXTOS_PADRAO = {
   botaoProgramacao: "Programação",
   aSeguir: "A seguir",
+  aSeguirAmanha: "A seguir (amanhã)",
+  programacaoSemGrade: "A grade deste dia ainda não foi cadastrada. A rádio segue no ar.",
   programacaoVazia: "Sem programas cadastrados para este dia.",
   programacaoErro: "Não foi possível carregar. Abra o app pelo endereço publicado na internet e confira a internet.",
   noArAgora: "No ar agora",
@@ -1056,6 +1081,7 @@ const TEXTOS_PADRAO = {
   slideImagemQuebradaTitulo: "Imagem do comercial não carregou",
   slideImagemQuebradaTexto: "Confira o nome do arquivo no config.js: {imagem}",
   slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js.",
+  slideLigue: "",
   toqueParaOuvir: "▶ Toque para ouvir"
 };
 const TEXTOS_MAX = 300;
@@ -1068,10 +1094,13 @@ function textoTela(chave, vars) {
     nome: cfgText(cfg.nome) || "a rádio",
     slogan: cfgText(cfg.slogan).slice(0, 120)
   }, vars || {});
-  Object.keys(dados).forEach((k) => {
-    valor = valor.split("{" + k + "}").join(String(dados[k]));
-  });
-  return valor;
+  // Passada ÚNICA sobre o modelo: valor inserido nunca é
+  // revarrido — {numero}/{nome}/{slogan} escrito dentro do
+  // nome/slogan é dado, não variável, e fica literal.
+  // Variável desconhecida no modelo também fica literal.
+  return valor.replace(/\{([^{}]+)\}/g, (inteiro, chave) =>
+    Object.prototype.hasOwnProperty.call(dados, chave)
+      ? String(dados[chave]) : inteiro);
 }
 const TAMANHOS = {
   hora: ["--fs-hora", 30, 18, 44, "px"],
@@ -2035,38 +2064,244 @@ if (nowPlayingCandidates().length) {
   if (showClock) setInterval(tickClock, 1000);
 
   let lastTempAt = 0;
+  // Clima segue o NOME da cidade preenchida (ex.: "Tenente
+  // Ananias - RN"): o app acha as coordenadas pelo nome na
+  // geocodificação gratuita do Open-Meteo e só então busca a
+  // temperatura. Latitude/longitude do config são só RESERVA
+  // opcional se a cidade não for achada (0,0 = sem reserva);
+  // sem cidade achada e sem reserva, a temperatura some.
+  // Temperatura vinda da RESERVA nunca leva o rótulo da
+  // cidade (mostra só "28°C"): a reserva pode ser de outra
+  // cidade (coordenada velha esquecida) e rotulá-la com a
+  // cidade nova mostraria clima alheio como se fosse dela.
+  // Cidade vazia/fora do formato idem: só reserva, sem
+  // rótulo. Homônimas AMBÍGUAS também não rotulam: com
+  // mais de um lugar distinto casando (sem UF, ou dentro
+  // do mesmo estado com UF), só entra a de maior
+  // população se TODAS tiverem população conhecida e
+  // houver maior única — população ausente de qualquer
+  // candidata ou empate no topo = ambíguo, cai na reserva
+  // sem nome ou a temperatura some (nunca chuta a
+  // primeira/maior rotulada). Se a cidade é achada mas a
+  // consulta de temperatura nas coordenadas dela falha,
+  // a reserva entra do mesmo jeito: sem rótulo.
+  const UF_ESTADO = { AC: "Acre", AL: "Alagoas", AP: "Amapá",
+    AM: "Amazonas", BA: "Bahia", CE: "Ceará",
+    DF: "Distrito Federal", ES: "Espírito Santo", GO: "Goiás",
+    MA: "Maranhão", MT: "Mato Grosso", MS: "Mato Grosso do Sul",
+    MG: "Minas Gerais", PA: "Pará", PB: "Paraíba", PR: "Paraná",
+    PE: "Pernambuco", PI: "Piauí", RJ: "Rio de Janeiro",
+    RN: "Rio Grande do Norte", RS: "Rio Grande do Sul",
+    RO: "Rondônia", RR: "Roraima", SC: "Santa Catarina",
+    SP: "São Paulo", SE: "Sergipe", TO: "Tocantins" };
+  function normalizarLugar(texto) {
+    // Comparação sem acento/caixa: "Tenente Ananias" casa com
+    // "TENENTE ANANIAS"; hífen/apóstrofo/ponto viram espaço
+    // ("Não-Me-Toque" casa com "Não Me Toque").
+    return String(texto).normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/[-'’.]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function analisarCidade(rotulo) {
+    // "Nome - UF", "Nome/UF", "Nome, UF" e "Nome-UF": a UF
+    // desempata homônimas. UF inexistente ou nome fora do
+    // formato (letra/acento, espaço, hífen, apóstrofo, ponto;
+    // 2+ letras) recusa a busca — vale a reserva, sem chutar
+    // outra cidade. O editor valida igual e barra aplicar.
+    if (!rotulo) return null;
+    let nome = rotulo;
+    let uf = "";
+    const m = rotulo.match(/^(.*?)\s*[-/,]\s*([A-Za-z]{2})$/);
+    if (m) {
+      const cand = m[2].toUpperCase();
+      if (!UF_ESTADO[cand]) return null;
+      nome = m[1].trim();
+      uf = cand;
+    }
+    if (!/^[\p{L}][\p{L}\s.'-]*$/u.test(nome)) return null;
+    if ((nome.match(/\p{L}/gu) || []).length < 2) return null;
+    return { nome: nome, uf: uf };
+  }
+  function coordsValidas(lat, lon) {
+    // Só número de verdade: null/true/texto não vira 0,0 nem
+    // 1,1 rotulado com a cidade. 0,0 é "sem reserva".
+    return typeof lat === "number" && typeof lon === "number" &&
+      Number.isFinite(lat) && Number.isFinite(lon) &&
+      Math.abs(lat) <= 90 && Math.abs(lon) <= 180 &&
+      !(lat === 0 && lon === 0);
+  }
+  function coordsReserva() {
+    return coordsValidas(cfg.latitude, cfg.longitude)
+      ? { lat: cfg.latitude, lon: cfg.longitude } : null;
+  }
+  // Cache da geocodificação no aparelho: 1 cidade, 24 h.
+  // Trocar a cidade/UF no config invalida (chave não casa);
+  // relido, forma/chave/coordenadas/prazo são revalidados e
+  // cache velho/quebrado é descartado (a busca refaz).
+  // RESIDUAL DECLARADO: quem tem acesso ao aparelho/
+  // navegador pode FORJAR um registro bem-formado (chave
+  // casando, prazo válido) com coordenadas de outro lugar,
+  // e a temperatura desse lugar aparece rotulada com a
+  // cidade por até 24 h — no cliente não há como assinar
+  // o cache. É acesso local ao próprio aparelho (confiança
+  // normal do localStorage da origem, não prova da
+  // cidade); apagar os dados do site limpa. Declarado no
+  // MANUAL, não escondido.
+  const GEO_CACHE_CHAVE = "moria-clima-cidade-v1";
+  const GEO_CACHE_PRAZO = 24 * 60 * 60 * 1000;
+  function lerCacheGeo(chaveCidade) {
+    try {
+      const bruto = localStorage.getItem(GEO_CACHE_CHAVE);
+      if (!bruto) return null;
+      const d = JSON.parse(bruto);
+      const agora = Date.now();
+      if (!d || typeof d !== "object" || d.cidade !== chaveCidade ||
+          !coordsValidas(d.lat, d.lon) ||
+          typeof d.quando !== "number" ||
+          !Number.isFinite(d.quando) ||
+          d.quando > agora + 5 * 60 * 1000 ||
+          agora - d.quando > GEO_CACHE_PRAZO) {
+        localStorage.removeItem(GEO_CACHE_CHAVE);
+        return null;
+      }
+      return { lat: d.lat, lon: d.lon };
+    } catch (_) { return null; }
+  }
+  function gravarCacheGeo(chaveCidade, coords) {
+    try {
+      localStorage.setItem(GEO_CACHE_CHAVE, JSON.stringify({
+        cidade: chaveCidade, lat: coords.lat, lon: coords.lon,
+        quando: Date.now() }));
+    } catch (_) { /* sem cache: busca de novo no próximo ciclo */ }
+  }
+  async function coordsDaCidade(cidade) {
+    const chave = normalizarLugar(cidade.nome) + "|" + cidade.uf;
+    const cache = lerCacheGeo(chave);
+    if (cache) return cache;
+    const url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
+      encodeURIComponent(cidade.nome) +
+      "&count=20&language=pt&format=json";
+    // Mesmo fetch com teto/prazo (8 s cobrindo o corpo) e
+    // origem final conferida: redirect p/ fora recusa.
+    const text = await fetchTextCapped(url, 65536,
+      "Cidade do clima", "https://geocoding-api.open-meteo.com");
+    if (text === null) return null;
+    const data = JSON.parse(text);
+    // Sem resultado a API omite "results": sem lista válida,
+    // nada é inventado — quem chamou cai p/ a reserva.
+    if (!data || typeof data !== "object" ||
+        !Array.isArray(data.results)) return null;
+    const alvo = normalizarLugar(cidade.nome);
+    const estado = cidade.uf
+      ? normalizarLugar(UF_ESTADO[cidade.uf]) : "";
+    const candidatos = [];
+    data.results.forEach((r, i) => {
+      if (!r || typeof r !== "object") return;
+      // Só homônima de verdade (nome igual sem acento/caixa):
+      // resultado parecido de outra cidade não entra.
+      if (typeof r.name !== "string" ||
+          normalizarLugar(r.name) !== alvo) return;
+      if (!coordsValidas(r.latitude, r.longitude)) return;
+      // Só Brasil: com UF, country_code BR é exigido (admin1
+      // igual em outro país não entra); sem UF, homônima só
+      // estrangeira também não entra rotulada — cai p/ a
+      // reserva sem rótulo ou a temperatura some.
+      if (typeof r.country_code !== "string" ||
+          r.country_code.toUpperCase() !== "BR") return;
+      // UF preenchida manda: só candidata daquele estado
+      // (admin1); homônima de outro estado não substitui.
+      if (estado && (typeof r.admin1 !== "string" ||
+          normalizarLugar(r.admin1) !== estado)) return;
+      const pop = typeof r.population === "number" &&
+          Number.isFinite(r.population) && r.population > 0
+          ? r.population : null;
+      // Entrada repetida do MESMO lugar (mesmas
+      // coordenadas) conta uma vez só.
+      const repetido = candidatos.find((c) =>
+        c.lat === r.latitude && c.lon === r.longitude);
+      if (repetido) {
+        if (repetido.pop === null) repetido.pop = pop;
+        return;
+      }
+      candidatos.push({ lat: r.latitude, lon: r.longitude,
+        pop: pop });
+    });
+    if (!candidatos.length) return null;
+    if (candidatos.length > 1) {
+      // Homônimas distintas: ambíguo não rotula (ver
+      // acima). Só maior população única, com população
+      // conhecida de TODAS, desempata.
+      if (candidatos.some((c) => c.pop === null)) return null;
+      candidatos.sort((a, b) => b.pop - a.pop);
+      if (candidatos[0].pop === candidatos[1].pop) return null;
+    }
+    const escolhido = { lat: candidatos[0].lat,
+      lon: candidatos[0].lon };
+    gravarCacheGeo(chave, escolhido);
+    return escolhido;
+  }
   async function updateTemp() {
     if (!showTemp || document.hidden) return;
     // Freio: voltar à aba não refaz a busca se a última tem
     // menos de 5 min (o ciclo normal é de 15 min).
     if (Date.now() - lastTempAt < 5 * 60 * 1000) return;
     lastTempAt = Date.now();
-    const lat = cfg.latitude;
-    const lon = cfg.longitude;
-    // Só número de verdade: null/true/texto não vira 0,0 nem 1,1
-    // rotulado com a cidade. 0,0 também é recusado.
-    if (typeof lat !== "number" || typeof lon !== "number" ||
-        !Number.isFinite(lat) || !Number.isFinite(lon) ||
-        Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return;
-    const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat +
-      "&longitude=" + lon + "&current=temperature_2m&timezone=America%2FSao_Paulo";
-    try {
-      // Redirect da temperatura também não muda a origem: só
-      // vale resposta final do próprio open-meteo (https público,
-      // sem credencial); outra origem esconde a temperatura.
-      const text = await fetchTextCapped(url, 32768, "Temperatura",
-        "https://api.open-meteo.com");
-      if (text === null) throw new Error("sem resposta");
-      const data = JSON.parse(text);
-      const temp = data && data.current && data.current.temperature_2m;
-      if (typeof temp !== "number" || !Number.isFinite(temp) || temp < -50 || temp > 60) {
-        throw new Error("temperatura inválida");
-      }
-      const cidade = cfgText(cfg.cidade);
-      const tempText = Math.round(temp) + "°C" + (cidade ? " em " + cidade : "");
-      if (tempEl.textContent !== tempText) tempEl.textContent = tempText;
-    } catch (_) {
+    // Rótulo como o dono escreveu; a busca usa nome+UF dele.
+    const rotulo = cfgText(cfg.cidade, 60);
+    let coordsCidade = null;
+    const cidade = analisarCidade(rotulo);
+    if (cidade) {
+      try { coordsCidade = await coordsDaCidade(cidade); }
+      catch (_) { coordsCidade = null; }
+    }
+    const reserva = coordsReserva();
+    // Uma consulta de temperatura; null = falhou (rede,
+    // redirect p/ outra origem, corpo/resposta inválida).
+    async function buscarTemp(coords) {
+      const url = "https://api.open-meteo.com/v1/forecast?latitude=" +
+        coords.lat + "&longitude=" + coords.lon +
+        "&current=temperature_2m&timezone=America%2FSao_Paulo";
+      try {
+        // Redirect da temperatura também não muda a origem:
+        // só vale resposta final do próprio open-meteo
+        // (https público, sem credencial); outra origem é
+        // falha da consulta.
+        const text = await fetchTextCapped(url, 32768,
+          "Temperatura", "https://api.open-meteo.com");
+        if (text === null) return null;
+        const data = JSON.parse(text);
+        const temp = data && data.current &&
+          data.current.temperature_2m;
+        if (typeof temp !== "number" || !Number.isFinite(temp) ||
+            temp < -50 || temp > 60) return null;
+        return temp;
+      } catch (_) { return null; }
+    }
+    let temp = null;
+    // Só temperatura vinda da coordenada achada pelo NOME
+    // desta cidade (ou cache dela) ganha o rótulo; reserva
+    // nunca (ver acima).
+    let daCidade = false;
+    if (coordsCidade) {
+      temp = await buscarTemp(coordsCidade);
+      daCidade = temp !== null;
+    }
+    if (temp === null && reserva &&
+        !(coordsCidade && reserva.lat === coordsCidade.lat &&
+          reserva.lon === coordsCidade.lon)) {
+      // Cidade vazia/fora do formato, busca falhou, sem
+      // homônima brasileira no estado, homônimas ambíguas
+      // OU cidade achada mas a temperatura dela falhou:
+      // reserva opcional do config, SEM o rótulo.
+      temp = await buscarTemp(reserva);
+      daCidade = false;
+    }
+    if (temp === null) {
       if (tempEl.textContent) tempEl.textContent = ""; // falha esconde só a temperatura
+    } else {
+      const tempText = Math.round(temp) + "°C" +
+        (daCidade && rotulo ? " em " + rotulo : "");
+      if (tempEl.textContent !== tempText) tempEl.textContent = tempText;
     }
     renderBar();
   }
@@ -2099,6 +2334,10 @@ installBtn.addEventListener("click", async () => {
   try { await installClick(); } finally { installBusy = false; }
 });
 async function installClick() {
+  if (!installHelp.hidden && !deferredInstall) {
+    installHelp.hidden = true; // tocar de novo fecha a ajuda
+    return;
+  }
   if (isStandalone || appInstalled) {
     installHelp.textContent = textoTela("jaInstalado");
     installHelp.hidden = false;
@@ -2282,18 +2521,57 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     return "";
   }
 
-  if (raw.length > 30) console.warn("Slides: só os 30 primeiros são usados.");
-  const slides = raw
-    .filter((s) => s && (validImage(s.imagem) || cfgText(s.titulo) || cfgText(s.texto)))
-    .slice(0, 30)
-    .map((s) => ({
-      imagem: validImage(s.imagem),
-      titulo: cfgText(s.titulo, 120),
+  // Texto da legenda: o Texto do dono vence sempre. Sem Texto,
+  // slide tel: só ganha legenda se o dono preencheu slideLigue
+  // (padrão vazio = nenhuma legenda que ele não escreveu);
+  // {numero} entra formatado (ex.: (81) 99143-0794). Slide
+  // https:// ou sem link nunca ganha essa legenda.
+  function textoLegenda(s) {
+    const texto = cfgText(s && s.texto, 240);
+    if (texto) return texto;
+    const link = validSlideLink(s && s.link);
+    if (!link.startsWith("tel:")) return "";
+    return textoTela("slideLigue", { numero: formatarTelefoneBr(link) });
+  }
+  // Teto DURO de exame: no máximo 1000 itens brutos da
+  // lista são examinados (lista plantada gigante não trava
+  // a abertura examinando item a item) e no máximo 30
+  // slides válidos entram. Slide válido depois de vazios/
+  // inválidos DENTRO do teto entra normalmente; item
+  // depois do 1000º nunca é examinado.
+  const TETO_EXAME_SLIDES = 1000;
+  const examinados = Math.min(raw.length, TETO_EXAME_SLIDES);
+  if (raw.length > TETO_EXAME_SLIDES) {
+    console.warn("Slides: teto de exame de " +
+      TETO_EXAME_SLIDES + " itens brutos — só os primeiros " +
+      TETO_EXAME_SLIDES + " da lista são examinados e no " +
+      "máximo 30 slides válidos são usados; itens depois " +
+      "do " + TETO_EXAME_SLIDES + "º são ignorados.");
+  }
+  const slides = [];
+  for (let i = 0; i < examinados && slides.length < 30; i++) {
+    const s = raw[i];
+    if (!s) continue;
+    const imagem = validImage(s.imagem);
+    const titulo = cfgText(s.titulo, 120);
+    const textoCap = textoLegenda(s);
+    if (!imagem && !titulo && !textoCap) continue;
+    slides.push({
+      imagem: imagem,
+      alt: cfgText(s.alt, 120),
+      titulo: titulo,
       texto: cfgText(s.texto, 240),
-      imagemInvalida: Boolean(String(s.imagem || "").trim()) && !validImage(s.imagem),
+      textoCap: textoCap,
+      imagemInvalida: Boolean(String(s.imagem || "").trim()) && !imagem,
       link: validSlideLink(s.link),
       segundos: Math.min(30, Math.max(3, Number(s.segundos) || 6))
-    }));
+    });
+    if (slides.length === 30 && i + 1 < raw.length &&
+        raw.length <= TETO_EXAME_SLIDES) {
+      console.warn("Slides: só os 30 primeiros slides " +
+        "válidos são usados (máximo de 30).");
+    }
+  }
 
   if (!slides.length) return;
   box.hidden = false;
@@ -2312,21 +2590,25 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
       const ligacao = slide.link.startsWith("tel:");
       if (!ligacao) el.target = "_blank";
       el.rel = "noopener noreferrer";
-      el.setAttribute("aria-label", ((slide.titulo || "Comercial") +
-        (slide.texto ? ". " + slide.texto : "")) + (ligacao ? " (fazer ligação)" : " (abre em nova aba)"));
+      const rotulo = slide.alt || slide.titulo || "Comercial";
+      el.setAttribute("aria-label", (rotulo +
+        (slide.texto ? ". " + slide.texto : "") +
+        (ligacao ? ". " + formatarTelefoneBr(slide.link) : "")) +
+        (ligacao ? " (fazer ligação)" : " (abre em nova aba)"));
     }
     if (slide.imagem) {
       const img = document.createElement("img");
       img.src = encodeURI(slide.imagem).replace(/#/g, "%23")
         .replace(/\?/g, "%3F");
-      img.alt = slide.titulo || "Comercial da rádio";
+      img.alt = slide.alt || slide.titulo || "Comercial da rádio";
       img.loading = i === 0 ? "eager" : "lazy";
       img.referrerPolicy = "no-referrer"; // slide https externo não recebe a página
       el.appendChild(img);
       // Uma legenda só: título/texto e, se a imagem quebrar, o
       // aviso entra NA MESMA legenda (nunca duas empilhadas).
       let cap = null;
-      if (slide.titulo || slide.texto) {
+      const textoCap = slide.textoCap;
+      if (slide.titulo || textoCap) {
         cap = document.createElement("div");
         cap.className = "slide-caption";
         if (slide.titulo) {
@@ -2334,9 +2616,9 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
           strong.textContent = slide.titulo;
           cap.appendChild(strong);
         }
-        if (slide.texto) {
+        if (textoCap) {
           const span = document.createElement("span");
-          span.textContent = slide.texto;
+          span.textContent = textoCap;
           cap.appendChild(span);
         }
         el.appendChild(cap);
@@ -2371,9 +2653,9 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
         strong.textContent = slide.titulo;
         textBox.appendChild(strong);
       }
-      if (slide.texto) {
+      if (slide.textoCap) {
         const span = document.createElement("span");
-        span.textContent = slide.texto;
+        span.textContent = slide.textoCap;
         textBox.appendChild(span);
       }
       if (slide.imagemInvalida) {
@@ -2396,19 +2678,14 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
   const slideEls = Array.from(track.children);
 
   function ajustarAlturaSlide() {
-    const ativo = slideEls[index];
-    if (!ativo || !viewport) return;
+    // Caixa de altura FIXA no CSS (v2.49): texto e foto têm a
+    // mesma altura total e o play não pula entre slides. O
+    // dataset só ajusta a fonte da legenda longa.
     const slide = slides[index] || {};
     const tamanho = (slide.titulo || "").length +
-      (slide.texto || "").length;
+      (slide.textoCap || "").length;
     document.body.dataset.legenda =
       tamanho > 190 ? "grande" : (tamanho > 80 ? "media" : "curta");
-    // Altura é SÓ do slide ativo: legenda longa de slide
-    // inativo não empurra a tela nem deixa buraco no ativo.
-    requestAnimationFrame(() => {
-      const altura = ativo.offsetHeight;
-      if (altura > 0) viewport.style.height = altura + "px";
-    });
   }
   window.addEventListener("resize", ajustarAlturaSlide);
   function render() {
@@ -2507,30 +2784,71 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
     return { dia: DIAS[p.weekday], minuto: Number(p.hour) * 60 + Number(p.minute) };
   }
 
+  // Linha válida: HH:MM-HH:MM | nome | locutor. Horário fora
+  // de 00:00-23:59 (fim pode ser 24:00 ou 00:00 = meia-noite),
+  // fim menor/igual ao início e linha sem nome são IGNORADAS
+  // no app; o editor barra ao aplicar nomeando arquivo/linha.
+  // Programa que passa da meia-noite: dividir entre os dias.
   function lerGrade(texto) {
     const linha = /^\s*(\d{1,2})[:h](\d{2})\s*(?:-|–|às|as|a)\s*(\d{1,2})[:h](\d{2})\s*\|([^|]+)(?:\|(.*))?$/;
-    return texto.split(/\r?\n/).map((l) => l.match(linha)).filter(Boolean).map((m) => {
-      const inicio = Number(m[1]) * 60 + Number(m[2]);
-      let fim = Number(m[3]) * 60 + Number(m[4]);
-      if (fim <= inicio) fim = 24 * 60; // termina à meia-noite
-      return { inicio, fim, nome: cfgText(m[5], 80), locutor: cfgText(m[6] || "", 80),
-               horario: m[1].padStart(2, "0") + ":" + m[2] + " às " + m[3].padStart(2, "0") + ":" + m[4] };
+    const programas = [];
+    texto.split(/\r?\n/).forEach((l) => {
+      const m = l.match(linha);
+      if (!m) return;
+      const hi = Number(m[1]), mi = Number(m[2]);
+      const hf = Number(m[3]), mf = Number(m[4]);
+      const nome = cfgText(m[5], 80);
+      if (!nome || hi > 23 || mi > 59 || mf > 59 || hf > 24 ||
+          (hf === 24 && mf !== 0)) return;
+      const inicio = hi * 60 + mi;
+      let fim = hf * 60 + mf;
+      if (fim === 0) fim = 24 * 60; // 22:00-00:00 termina à meia-noite
+      if (fim <= inicio) return; // invertido/duração zero: fora
+      programas.push({ inicio, fim, nome,
+        locutor: cfgText(m[6] || "", 80),
+        horario: m[1].padStart(2, "0") + ":" + m[2] + " às " +
+          m[3].padStart(2, "0") + ":" + m[4] });
     });
+    return programas;
+  }
+  // Programa atual quando há sobreposição: o que começou por
+  // último; empate de início, o primeiro da lista. Faixa e
+  // grade usam ESTA escolha — só um ganha "No ar agora".
+  function programaAtual(programas, minuto) {
+    let atual = null;
+    programas.forEach((p) => {
+      if (minuto >= p.inicio && minuto < p.fim &&
+          (!atual || p.inicio > atual.inicio)) atual = p;
+    });
+    return atual;
   }
 
+  // null = não carregou (erro); [] = carregou e o dia está
+  // sem grade cadastrada. Prazo de 4s cobre fetch E corpo:
+  // o timer só desliga depois do arrayBuffer (corpo
+  // pendurado sem service worker também aborta).
   async function carregarGrade(dia) {
     const salva = grade[dia];
     if (salva && Date.now() - salva.lidaEm < 5 * 60000) return salva.programas;
     try {
-      const r = await fetch("programacao/" + dia + ".txt", { cache: "no-cache" });
-      if (!r.ok) throw new Error(String(r.status));
-      const bytes = await r.arrayBuffer();
+      const ctrl = typeof AbortController === "function"
+        ? new AbortController() : null;
+      const prazo = ctrl
+        ? setTimeout(() => ctrl.abort(), 4000) : null;
+      let bytes;
+      try {
+        const r = await fetch("programacao/" + dia + ".txt",
+          { cache: "no-cache",
+            signal: ctrl ? ctrl.signal : undefined });
+        if (!r.ok) throw new Error(String(r.status));
+        bytes = await r.arrayBuffer();
+      } finally { if (prazo) clearTimeout(prazo); }
       let texto;
       try { texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
       catch (_) { texto = new TextDecoder("windows-1252").decode(bytes); }
       grade[dia] = { lidaEm: Date.now(), programas: lerGrade(texto) };
     } catch (_) {
-      if (!salva) return [];
+      return salva ? salva.programas : null;
     }
     return grade[dia].programas;
   }
@@ -2545,21 +2863,43 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
   const caixaSlides = $("slidesBox");
   caixaSlides.parentNode.insertBefore(faixa, caixaSlides);
 
+  let seqFaixa = 0;
   async function atualizarNoAr() {
+    const seq = ++seqFaixa; // resposta velha não sobrescreve a nova
     const { dia, minuto } = agoraNaRadio();
     const programas = await carregarGrade(dia);
-    // Se dois se sobrepõem, vale o que começou por último.
-    const atual = programas.filter((p) => minuto >= p.inicio && minuto < p.fim)
-      .sort((x, y) => y.inicio - x.inicio)[0];
-    const prox = programas.filter((p) => p.inicio > minuto)
-      .sort((x, y) => x.inicio - y.inicio)[0];
-    const p = atual || prox;
+    if (seq !== seqFaixa) return;
+    const lista = programas || [];
+    const atual = programaAtual(lista, minuto);
+    let p = atual;
+    let rotulo = "noArAgora";
+    if (!p) {
+      p = lista.filter((x) => x.inicio > minuto)
+        .sort((x, y) => x.inicio - y.inicio)[0];
+      rotulo = "aSeguir";
+    }
+    if (!p) {
+      // Acabou a grade de hoje (ou dia sem grade): anuncia o
+      // primeiro programa do próximo dia que tiver grade.
+      const ordem = Object.values(DIAS);
+      for (let k = 1; k <= 7 && !p; k++) {
+        const proxDia = ordem[(ordem.indexOf(dia) + k) % 7];
+        const doDia = await carregarGrade(proxDia);
+        if (seq !== seqFaixa) return;
+        if (doDia && doDia.length) {
+          p = doDia.slice().sort((x, y) => x.inicio - y.inicio)[0];
+          rotulo = k === 1 ? "aSeguirAmanha" : "aSeguir";
+        }
+      }
+    }
     faixa.hidden = !p;
     if (!p) return;
-    let info = textoTela(atual ? "noArAgora" : "aSeguir") + " • " + p.horario;
+    let info = textoTela(rotulo) + " • " + p.horario;
     if (p.locutor && !/^autom[aá]tico$/i.test(p.locutor)) info += " • " + p.locutor;
     faixaInfo.textContent = info;
     faixaNome.textContent = p.nome;
+    faixa.setAttribute("aria-label",
+      info + ". " + p.nome + ". Abrir a programação.");
   }
 
   // ---------- Grade completa (botão "Programação") ----------
@@ -2589,13 +2929,16 @@ if (String(cfg.posicaoSlides || "acima").trim().toLowerCase() === "abaixo") {
       const programas = await carregarGrade(dia);
       if (escolhido !== dia) return; // outro dia foi tocado enquanto carregava
       lista.replaceChildren();
-      if (!programas.length) {
-        lista.appendChild(criar("p", "", textoTela(grade[dia] ? "programacaoVazia" : "programacaoErro")));
+      if (!programas || !programas.length) {
+        lista.appendChild(criar("p", "", textoTela(programas
+          ? "programacaoSemGrade" : "programacaoErro")));
         return;
       }
       const agora = agoraNaRadio();
+      const atualGrade = dia === agora.dia
+        ? programaAtual(programas, agora.minuto) : null;
       programas.slice().sort((x, y) => x.inicio - y.inicio).forEach((p) => {
-        const noAr = dia === agora.dia && agora.minuto >= p.inicio && agora.minuto < p.fim;
+        const noAr = p === atualGrade;
         const item = criar("div", "grade-item" + (noAr ? " no-ar" : ""));
         item.appendChild(criar("span", "", p.horario + (noAr ? " • " + textoTela("noArAgora") : "")));
         item.appendChild(criar("strong", "", p.nome));

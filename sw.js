@@ -156,15 +156,15 @@
 //   caminho (entradas fora deste escopo) e cache de prefixo
 //   desconhecido nunca são tocados. Cache vazio é mantido: não
 //   guarda dado nenhum.
-const CACHE = "moria-fm-v66";
+const CACHE = "moria-fm-v75";
 const CACHE_PREFIX = "moria-fm-";
 const PREFIXOS_CONHECIDOS = ["moria-fm-", "ipueira-fm-"];
 // Sem config.js de propósito (ver acima).
 // Essencial = sem ele o app instalado/offline quebra: shell,
 // manifest, logo e ícones de instalação. Opcional = só og/apple
-// (compartilhar/iPhone degradam sem quebrar). Slides de exemplo
-// NÃO são precacheados: slide do dono entra no cache ao ser
-// exibido online (runtime), exemplo removido não gera 404.
+// (compartilhar/iPhone degradam sem quebrar). Slides NÃO são
+// precacheados: slide do dono entra no cache ao ser exibido
+// online (runtime).
 // Logo NÃO é essencial com nome fixo: dono pode usar outro
 // caminho de logo; sem logo/logo.png o SW instala do mesmo jeito
 // e a logo entra no cache ao ser exibida online.
@@ -1355,9 +1355,9 @@ function configValido(texto) {
 // crypto.subtle, recusa (fail-closed): SW só roda em contexto
 // seguro, onde subtle existe.
 const HASH_APP_JS =
-  "42a9bd22c413ba31b7fe109ae9019050c040ec2112dec6254a9d524fa8895b48";
+  "4b6ff9ba03493c91a17f71af02db073df0426b760b56d6297dbd3200c4ee4ecd";
 const HASH_STYLE_CSS =
-  "f089965303bd5c9a5cdc108c1aa2221bd2bcaa43ef8d2d7442ed2302bdbb7f7d";
+  "d184330fffb4289cb457171c1768d537a4567bd2a9580e61d988d17c1fe2e3e3";
 async function resumoHex(buf, deadline) {
   const cripto = typeof crypto !== "undefined" ? crypto : null;
   if (cripto && cripto.subtle && cripto.subtle.digest) {
@@ -1405,7 +1405,7 @@ function decodificarEntidades(valor) {
 }
 
 const CSP_ESPERADA = "default-src 'self'; img-src 'self' data: https:; " +
-  "media-src https:; connect-src 'self' https:; " +
+  "media-src https:; connect-src 'self' https://geocoding-api.open-meteo.com https://api.open-meteo.com https:; " +
   "style-src 'self' 'unsafe-inline'; script-src 'self'; " +
   "worker-src 'self'; base-uri 'self'";
 // Index: tokenizer com o contexto do navegador, não marcador
@@ -2168,7 +2168,11 @@ async function corpoValido(rel, res) {
       buf = new Uint8Array(await res.arrayBuffer());
       if (buf.length > tetoAbsoluto) return false;
     }
-    if (!buf.length) return false;
+    if (!buf.length) {
+      // Grade vazia é dia sem programação cadastrada, não erro.
+      return rel.startsWith("programacao/")
+        ? { bytes: buf, grande: false, precacheOk: true } : false;
+    }
     const precacheOk = buf.length <= tetoPrecache;
     if (ehImagem) {
       return imagemCompletaValida(buf, rel)
@@ -2179,6 +2183,16 @@ async function corpoValido(rel, res) {
       const ok = await hashConfere(buf,
         rel === "app.js" ? HASH_APP_JS : HASH_STYLE_CSS);
       return ok ? { bytes: buf, grande: false, precacheOk: true } : false;
+    }
+    if (rel.startsWith("programacao/")) {
+      // Grade: UTF-8 ou windows-1252 (o app decodifica os dois;
+      // o SW não pode matar o fallback). Só barra binário/
+      // controle disfarçado de texto.
+      const disfarcado = buf.some((b) =>
+        b === 0 || (b < 32 && b !== 9 && b !== 10 && b !== 13));
+      return disfarcado ? false
+        : { bytes: buf, grande: buf.length > tetoCache,
+            precacheOk: buf.length <= tetoPrecache };
     }
     const texto = new TextDecoder("utf-8", { fatal: true }).decode(buf);
     let ok = false;
@@ -3574,6 +3588,9 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // Outra origem passa direto p/ a rede, sem cache: clima
+  // (geocoding-api/api.open-meteo.com), título da música e
+  // stream nunca são cacheados pelo service worker.
   if (url.origin !== self.location.origin) return;
   if (req.destination === "audio" || req.destination === "video") return;
   // Título da música nunca vai para o cache (velho disfarçado).

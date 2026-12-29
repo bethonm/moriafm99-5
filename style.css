@@ -956,3 +956,131 @@ body[data-legenda="grande"] .slide-text-only span { font-size:11px; line-height:
   .volume-row input { min-width: 0; width: 100%; }
   .sleep-row select { max-width: 134px; }
 }
+
+/* ---------- v2.49: caixa fixa, logo maior, toque >= 40px ---------- */
+/* Tamanhos do config valem como escritos (sem teto silencioso
+   por cima): quem compacta é o valor entregue no config
+   (hora 26, logoAltura 13) e as margens. Envelope no MANUAL:
+   tamanhos muito grandes podem fazer a tela rolar. */
+.logo-box { background: transparent; box-shadow: none; padding: 0; }
+.logo { border-radius: 16px; max-width: min(92vw, 360px);
+  max-height: var(--logo-max); }
+#infoClock { font-size: var(--fs-hora); line-height: 1.08; }
+#infoDate, #infoTemp { font-size: var(--fs-data-temp); }
+.slide-caption strong { font-size: var(--fs-titulo-slide); }
+.slide-caption span { font-size: var(--fs-texto-slide); }
+.now-playing strong { font-size: var(--fs-musica); }
+.status { font-size: var(--fs-status); line-height: 1.25;
+  min-height: calc(var(--fs-status) * 1.25); }
+.actions .btn, .sleep-row select { font-size: var(--fs-botoes); }
+body[data-legenda="media"] .slide-caption strong,
+body[data-legenda="grande"] .slide-caption strong {
+  font-size: var(--fs-titulo-slide); }
+body[data-legenda="media"] .slide-caption span,
+body[data-legenda="grande"] .slide-caption span {
+  font-size: var(--fs-texto-slide); }
+body[data-legenda="grande"] .logo { max-height: var(--logo-max); }
+body[data-legenda="grande"] #infoClock { font-size: var(--fs-hora); }
+body[data-legenda="grande"] .slide-text-only strong {
+  font-size: calc(var(--fs-titulo-slide) * 1.15); }
+body[data-legenda="grande"] .slide-text-only span {
+  font-size: var(--fs-texto-slide); }
+
+/* Caixa do slide com altura FIXA: foto, texto e legenda têm
+   sempre a mesma altura total; o play não pula entre slides.
+   Arte inteira com contain (0% de corte); legenda longa rola
+   dentro da faixa dela, sem empurrar a tela. */
+.slides-viewport { height: clamp(96px, 15dvh, 150px);
+  max-height: none; transition: none; }
+.slides-track { height: 100%; align-items: stretch; }
+.slide { height: 100%; }
+.slide img { flex: 1 1 auto; min-height: 0; height: auto;
+  aspect-ratio: auto; max-height: none; }
+.slide-caption { max-height: 45%; overflow-y: auto; }
+.slide-text-only { height: 100%; min-height: 0; overflow-y: auto;
+  padding: 10px 46px; }
+
+/* Alvos de toque de pelo menos 40px em qualquer altura. */
+.social a { width: 40px; height: 40px; }
+.icon-btn { width: 40px; height: 40px; }
+.sleep-row select { min-height: 40px; }
+.actions .btn { min-height: 44px; }
+#whatsBtn { min-height: 44px; }
+.menus .participe-abrir { min-height: 44px; margin-top: 0; }
+.menus { margin-top: 4px; }
+@media (max-height: 720px) { .play { width: 50px; height: 50px; } }
+.slides-dots button { min-width: 40px; width: 40px;
+  min-height: 40px; height: 40px; }
+.slides-pause { min-height: 40px; }
+.slide-nav { width: 40px; height: 40px; }
+.no-ar-faixa { min-height: 40px; }
+.play { width: 54px; height: 54px; }
+.volume-row input { min-height: 40px; }
+@media (min-height: 721px) {
+  .play { width: 64px; height: 64px; }
+  .social a { width: 44px; height: 44px; }
+}
+
+/* Ajuda de instalação flutua embaixo (rolagem interna):
+   abrir não empurra o rodapé para fora da tela. */
+.install-help { position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 60;
+  width: min(430px, calc(100vw - 24px)); max-height: 35dvh;
+  overflow-y: auto; margin: 0; background: var(--bg2);
+  border: 1px solid var(--gold); box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+body.autoplay-aviso { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+body.autoplay-aviso .card { max-height: calc(100dvh - 16px
+  - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+body.autoplay-aviso .logo { max-height: var(--logo-max); }
+body.autoplay-aviso .slide img { max-height: none; }
+body.autoplay-aviso .play { width: 54px; height: 54px; }
+body.autoplay-aviso .social a { width: 40px; height: 40px; }
+body.autoplay-aviso .actions .btn { min-height: 44px; }
+
+/* Paisagem/baixa: duas colunas, play visível sem rolar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body { padding: 4px 8px; }
+  .card { width: min(880px, 100%); max-height: calc(100dvh - 8px);
+    padding: 8px 14px; display: grid; column-gap: 18px;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "logo now" "info play" "faixa status"
+      "slides controls" "slides menus" "slides actions"
+      "slides social"; align-content: start; }
+  .logo-box { grid-area: logo; }
+  .logo { max-height: 64px; }
+  .info-bar { grid-area: info; margin-top: 2px; }
+  #infoClock { flex: 0 0 auto; }
+  .no-ar-faixa { grid-area: faixa; }
+  .slides { grid-area: slides; margin-top: 4px; }
+  .slides-viewport { height: 96px; }
+  .now-playing { grid-area: now; margin-top: 0; }
+  .play { grid-area: play; width: 52px; height: 52px; margin: 4px auto 0; }
+  .status { grid-area: status; }
+  .controls-row { grid-area: controls; }
+  .menus { grid-area: menus; }
+  .actions { grid-area: actions; }
+  .social { grid-area: social; }
+  .install-help { grid-area: auto; }
+}
+
+/* ---------- v2.50: folga real em celular baixo (retrato) ----------
+   Só margens/paddings cedem (~18px em 360x640): toque segue
+   >=40px, logo/slide não encolhem, tamanho do config sem
+   teto novo. Paisagem (duas colunas) e 390x844 intactos. */
+@media (max-height: 720px) and (orientation: portrait) {
+  body { padding-top: calc(3px + env(safe-area-inset-top));
+    padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
+  .card { padding-top: 5px; padding-bottom: 5px; }
+  .info-bar { margin-top: 1px; row-gap: 0; }
+  .no-ar-faixa { margin-top: 3px; }
+  .slides { margin-top: 3px; }
+  .slides-bar { margin-top: 0; }
+  .now-playing { margin-top: 3px; padding-top: 3px;
+    padding-bottom: 3px; }
+  .play { margin-top: 3px; }
+  .status { margin-top: 0; }
+  .controls-row { margin-top: 2px; }
+  .menus { margin-top: 3px; }
+  .actions { margin-top: 3px; }
+  .social { margin-top: 3px; }
+}

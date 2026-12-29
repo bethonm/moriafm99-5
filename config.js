@@ -15,10 +15,21 @@
 //       imagem: foto do comercial (pasta slides/, ideal 1200x628)
 //               ou "" para slide só de texto.
 //       titulo/texto: aparecem sobre a foto ou no slide de texto.
-//       link: site/WhatsApp do anunciante (https://) ou "".
+//       alt: texto alternativo da foto (acessibilidade);
+//            titulo/texto são a legenda EM CIMA da foto —
+//            deixe vazios se a arte já diz tudo.
+//       link: https:// do anunciante, tel:+55DDDnumero
+//            brasileiro válido (celular 9 dígitos começando
+//            em 9; fixo 8 começando em 2-5) ou "".
+//            Slide tel: com texto vazio NÃO ganha legenda
+//            automática: só se slideLigue (textos abaixo)
+//            estiver preenchido, ex.: "Ligue: {numero}".
 //       segundos: tempo de cada slide na tela (3 a 30).
 //       Para tirar um slide, apague o bloco dele. Lista vazia
-//       slides: [] esconde a área inteira.
+//       slides: [] esconde a área inteira. Máximo de 30
+//       slides (o editor barra acima disso; no app, lista
+//       plantada gigante tem teto duro de exame de 1000
+//       itens brutos e só 30 válidos entram).
 // CORES: só pelo editor/config, bloco "cores" abaixo.
 //       Formato #RRGGBB (ex.: "#f2c14e"). Cor inválida é ignorada
 //       e vale a cor padrão. Veja exemplos no MANUAL.txt.
@@ -34,6 +45,17 @@
 window.RADIO_CONFIG = {
   nome: "Moriá FM 99,5",
   slogan: "Jesus em primeiro lugar.",
+  // Cidade manda no clima: ex. "Tenente Ananias - RN" (a UF
+  // desempata homônimas; sem UF, homônimas ambíguas —
+  // população ausente ou empate — não rotulam). O app
+  // acha as coordenadas pelo nome (Open-Meteo, cache de
+  // 24 h no aparelho); latitude/longitude abaixo são só
+  // RESERVA opcional se a cidade não for achada ou se a
+  // temperatura dela falhar (0 e 0 = sem reserva; sem
+  // cidade e sem reserva, a temperatura some).
+  // Temperatura da reserva aparece SEM o rótulo da
+  // cidade (só "28°C"), pois a reserva pode ser de outra
+  // cidade; cidade vazia/fora do formato idem.
   cidade: "Escada-PE",
   logo: "logo/logo.png",
 
@@ -68,6 +90,10 @@ window.RADIO_CONFIG = {
   musicaAtualUrl: "",
 
   // Faixa abaixo da logo: hora certa, calendário e temperatura.
+  // Temperatura segue o nome da cidade (acima); latitude e
+  // longitude são só a reserva opcional (0 e 0 = nenhuma),
+  // mostrada sem o rótulo da cidade quando usada — inclusive
+  // quando a cidade é achada mas a temperatura dela falha.
   mostrarRelogio: true,
   mostrarTemperatura: true,
   latitude: -8.359,
@@ -90,11 +116,40 @@ window.RADIO_CONFIG = {
   posicaoSlides: "acima",
 
   // Textos da tela (edite na aba Tela/Textos do editor).
-  // {nome}, {slogan}, {minutos}, {segundos}, {link} e {imagem}
-  // são trocados sozinhos. No app, texto vazio usa o padrão;
-  // o editor recusa aplicar texto vazio (apague a linha
-  // para voltar ao padrão). Tipo errado o editor recusa.
+  // {nome}, {slogan}, {minutos}, {segundos}, {link}, {imagem}
+  // e {numero} (slide de telefone) são trocados sozinhos.
+  // No app, texto vazio usa o padrão; o editor recusa aplicar
+  // texto vazio (apague a linha para voltar ao padrão) —
+  // EXCEÇÃO: slideLigue pode ficar vazio (padrão vazio =
+  // nenhuma legenda automática em slide tel: com Texto
+  // vazio; preenchido, ex.: "Ligue: {numero}", entra só
+  // nesse caso). Tipo errado o editor recusa.
   textos: {
+    botaoProgramacao: "Programação",
+    aSeguir: "A seguir",
+    aSeguirAmanha: "A seguir (amanhã)",
+    programacaoSemGrade: "A grade deste dia ainda não foi cadastrada. A rádio segue no ar.",
+    programacaoVazia: "Sem programas cadastrados para este dia.",
+    programacaoErro: "Não foi possível carregar. Abra o app pelo endereço publicado na internet e confira a internet.",
+    noArAgora: "No ar agora",
+    participeBotao: "Participe",
+    participeTitulo: "Participe",
+    participeFechar: "Fechar",
+    participeAviso: "Cada opção abre o WhatsApp com a mensagem pronta.",
+    partOracao: "Pedido de oração",
+    partOracaoSub: "Queremos orar por você",
+    partOracaoMsg: "Olá, {nome}! Quero fazer um pedido de oração:",
+    partTestemunho: "Meu testemunho",
+    partTestemunhoSub: "Conte o que Deus fez",
+    partTestemunhoMsg: "Olá, {nome}! Quero contar meu testemunho:",
+    partAudio: "Mandar um áudio",
+    partAudioSub: "Grave no WhatsApp",
+    partAudioMsg: "Olá, {nome}! Vou mandar um áudio para a rádio.",
+    partMusica: "Pedir música",
+    partMusicaSub: "Escolha seu louvor",
+    partVoto: "Votar no louvor",
+    partVotoSub: "O destaque da semana",
+    partVotoMsg: "Olá, {nome}! Meu voto para o louvor da semana é:",
     tocandoAgora: "Tocando agora",
     statusParado: "Toque em ▶ para ouvir",
     statusTocando: "Você está ouvindo {nome} ao vivo.",
@@ -142,63 +197,62 @@ window.RADIO_CONFIG = {
     slideImagemQuebradaTitulo: "Imagem do comercial não carregou",
     slideImagemQuebradaTexto: "Confira o nome do arquivo no config.js: {imagem}",
     slideImagemQuebradaCurta: "Imagem do comercial não carregou: confira o nome no config.js.",
+    slideLigue: "",
     toqueParaOuvir: "▶ Toque para ouvir"
   },
 
   // Tamanhos da tela em px (logoAltura em % da altura da tela).
   tamanhos: {
-    hora: 30,
+    hora: 26,
     dataTemp: 14,
     tituloSlide: 20,
     textoSlide: 15,
     musica: 16,
     status: 14,
     botoes: 13,
-    logoAltura: 18
+    logoAltura: 13
   },
 
   // Slides de comerciais/anunciantes e avisos.
   slides: [
     {
-      imagem: "",
-      titulo: "Entre Em Contato!",
-      texto: "Fale pelo: (81) 9 9143-0794",
+      imagem: "slides/zap.jpg",
+      alt: "",
+      titulo: "Clique Aqui!",
+      texto: "",
       link: "https://wa.me/5581991430794",
       segundos: 6
     },
     {
-      imagem: "slides/radios.png",
+      imagem: "slides/radios.jpg",
+      alt: "",
       titulo: "Ouça no RadiosNet",
       texto: "",
       link: "https://www.radios.com.br/aovivo/radio-moria-fm/212337",
       segundos: 6
     },
     {
-      imagem: "slides/exemplo-anuncie.png",
-      titulo: "",
-      texto: "",
-      link: "",
-      segundos: 6
-    },
-    {
-      imagem: "slides/zap.png",
-      titulo: "Fale no WhatsApp",
-      texto: "",
-      link: "https://wa.me/5581991430794",
-      segundos: 6
-    },
-    {
-      imagem: "slides/ligar.png",
-      titulo: "Ligue para a rádio",
-      texto: "",
-      link: "tel:+558193481056",
-      segundos: 6
-    },
-    {
-      imagem: "slides/cidade.png",
+      imagem: "slides/cidade.jpg",
+      alt: "",
       titulo: "Escada-PE",
       texto: "",
-      link: "https://www.google.com/search?q=cidade+de+escada-pe&aqs=chrome..69i57.2799j0j7&ie=UTF-8",
+      link: "https://www.google.com/search?q=cidade+de+escada-pe",
+      segundos: 6
+    },
+    {
+      imagem: "slides/ligar.jpg",
+      alt: "",
+      titulo: "Clique Aqui!",
+      texto: "",
+      link: "tel:+5581991430794",
+      segundos: 6
+    },
+    {
+      imagem: "slides/cidade 2.png",
+      alt: "",
+      titulo: "Escada-PE",
+      texto: "",
+      link: "https://www.google.com/search?q=cidade+de+escada-pe",
       segundos: 6
     }
   ]
